@@ -111,6 +111,13 @@ export default function App() {
   ];
 
   const parceiros = [
+
+     {
+      nome: "Dr. Pedro Almeida",
+      imagem: pedrinho,
+      categoria: "Dentista",
+    },
+    
     {
       nome: "Coslab",
       imagem: coslab,
@@ -122,7 +129,7 @@ export default function App() {
       imagem: fcerro,
       categoria: "Farmácia",
     },
-    
+
     {
       nome: "Mottim Gás",
       imagem: mottim,
@@ -135,11 +142,7 @@ export default function App() {
       categoria: "Ótica",
     },
 
-    {
-      nome: "Dr. Pedro Almeida",
-      imagem: pedrinho,
-      categoria: "Dentista",
-    },
+
   ];
 
   return (
