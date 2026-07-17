@@ -122,13 +122,7 @@ export default function App() {
       imagem: fcerro,
       categoria: "Farmácia",
     },
-
-    {
-      nome: "Dra. Kamila Souza",
-      imagem: kamila,
-      categoria: "Clínica Médica",
-    },
-
+    
     {
       nome: "Mottim Gás",
       imagem: mottim,
