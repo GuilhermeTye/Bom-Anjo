@@ -2343,3 +2343,18 @@ footer {
     align-items: flex-start;
   }
 }
+.smartUpTable td .actionBtnsGroup {
+  display: inline-flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: nowrap;
+}
+
+.smartUpTable td .actionBtnsGroup button {
+  white-space: nowrap;
+  width: auto;
+  padding: 6px 10px;
+  font-size: 0.78rem;
+  line-height: 1.2;
+}
