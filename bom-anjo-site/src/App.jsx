@@ -108,6 +108,7 @@ export default function App() {
   const [produtoEditando, setProdutoEditando] = useState(null);
   const [etiquetaProduto, setEtiquetaProduto] = useState(null);
   const [excluindoVendaId, setExcluindoVendaId] = useState(null);
+  const [imagemAmpliada, setImagemAmpliada] = useState(null);
 
   const [arquivoNovoProduto, setArquivoNovoProduto] = useState(null);
   const [previewNovoProduto, setPreviewNovoProduto] = useState("");
@@ -171,6 +172,15 @@ export default function App() {
       window.removeEventListener("hashchange", aoMudarUrl);
     };
   }, []);
+
+  useEffect(() => {
+    if (!imagemAmpliada) return;
+    const aoPressionarTecla = (e) => {
+      if (e.key === "Escape") setImagemAmpliada(null);
+    };
+    window.addEventListener("keydown", aoPressionarTecla);
+    return () => window.removeEventListener("keydown", aoPressionarTecla);
+  }, [imagemAmpliada]);
 
   useEffect(() => {
     carregarProdutos();
@@ -1453,7 +1463,33 @@ export default function App() {
                 const esgotado = item.estoque <= 0;
                 return (
                   <div className="storeCard" key={item.id}>
-                    <div className="storeImgWrapper">
+                    <div
+                      className="storeImgWrapper"
+                      role="button"
+                      tabIndex={0}
+                      title="Clique para ampliar a foto"
+                      onClick={() =>
+                        setImagemAmpliada({
+                          src: item.imagem_url || IMAGEM_PADRAO,
+                          nome: item.nome,
+                          preco: item.preco,
+                          item,
+                          esgotado,
+                        })
+                      }
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" || e.key === " ") {
+                          e.preventDefault();
+                          setImagemAmpliada({
+                            src: item.imagem_url || IMAGEM_PADRAO,
+                            nome: item.nome,
+                            preco: item.preco,
+                            item,
+                            esgotado,
+                          });
+                        }
+                      }}
+                    >
                       <img src={item.imagem_url} alt={item.nome} />
                       <span
                         className={`stockBadge ${
@@ -1506,7 +1542,33 @@ export default function App() {
                 const esgotado = item.estoque <= 0;
                 return (
                   <div className="storeCard" key={item.id}>
-                    <div className="storeImgWrapper">
+                    <div
+                      className="storeImgWrapper"
+                      role="button"
+                      tabIndex={0}
+                      title="Clique para ampliar a foto"
+                      onClick={() =>
+                        setImagemAmpliada({
+                          src: item.imagem_url || IMAGEM_PADRAO,
+                          nome: item.nome,
+                          preco: item.preco,
+                          item,
+                          esgotado,
+                        })
+                      }
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" || e.key === " ") {
+                          e.preventDefault();
+                          setImagemAmpliada({
+                            src: item.imagem_url || IMAGEM_PADRAO,
+                            nome: item.nome,
+                            preco: item.preco,
+                            item,
+                            esgotado,
+                          });
+                        }
+                      }}
+                    >
                       <img src={item.imagem_url} alt={item.nome} />
                       <span
                         className={`stockBadge ${
@@ -1659,6 +1721,55 @@ export default function App() {
         WhatsApp
       </button>
 
+      {/* VISUALIZAÇÃO DA FOTO AMPLIADA */}
+      {imagemAmpliada && (
+        <div
+          className="lightboxOverlay"
+          onClick={() => setImagemAmpliada(null)}
+        >
+          <div
+            className="lightboxContent"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <button
+              type="button"
+              className="lightboxCloseBtn"
+              aria-label="Fechar foto"
+              onClick={() => setImagemAmpliada(null)}
+            >
+              ✕
+            </button>
+
+            <img
+              src={imagemAmpliada.src}
+              alt={imagemAmpliada.nome}
+              className="lightboxImg"
+            />
+
+            <div className="lightboxCaption">
+              <div>
+                <strong>{imagemAmpliada.nome}</strong>
+                <div>R$ {formatarMoeda(imagemAmpliada.preco)}</div>
+              </div>
+
+              {!imagemAmpliada.esgotado && imagemAmpliada.item && (
+                <button
+                  type="button"
+                  className="smartUpPrimaryBtn"
+                  onClick={() => {
+                    const prod = imagemAmpliada.item;
+                    setImagemAmpliada(null);
+                    abrirCheckoutProduto(prod);
+                  }}
+                >
+                  Selecionar item
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* CHECKOUT CLIENTE */}
       {produtoSelecionado && (
         <div className="modalOverlay">
@@ -1777,10 +1888,9 @@ export default function App() {
 
                         <div className="formRow">
                           <label>
-                            Data de Nascimento *
+                            Data de Nascimento
                             <input
                               type="date"
-                              /*required*/
                               value={falecido.dataNascimento}
                               onChange={(e) =>
                                 atualizarFalecido(
@@ -1793,10 +1903,9 @@ export default function App() {
                           </label>
 
                           <label>
-                            Data de Falecimento *
+                            Data de Falecimento
                             <input
                               type="date"
-                              /*required*/
                               value={falecido.dataFalecimento}
                               onChange={(e) =>
                                 atualizarFalecido(
