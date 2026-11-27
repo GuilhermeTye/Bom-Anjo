@@ -1780,7 +1780,7 @@ export default function App() {
                             Data de Nascimento *
                             <input
                               type="date"
-                              required
+                              /*required*/
                               value={falecido.dataNascimento}
                               onChange={(e) =>
                                 atualizarFalecido(
@@ -1796,7 +1796,7 @@ export default function App() {
                             Data de Falecimento *
                             <input
                               type="date"
-                              required
+                              /*required*/
                               value={falecido.dataFalecimento}
                               onChange={(e) =>
                                 atualizarFalecido(
