@@ -107,6 +107,7 @@ export default function App() {
   const [modalNovoProdutoAberto, setModalNovoProdutoAberto] = useState(false);
   const [produtoEditando, setProdutoEditando] = useState(null);
   const [etiquetaProduto, setEtiquetaProduto] = useState(null);
+  const [excluindoVendaId, setExcluindoVendaId] = useState(null);
 
   const [arquivoNovoProduto, setArquivoNovoProduto] = useState(null);
   const [previewNovoProduto, setPreviewNovoProduto] = useState("");
@@ -469,6 +470,28 @@ export default function App() {
 
     if (!error) {
       await carregarVendas();
+    }
+  }
+
+  async function excluirVenda(venda) {
+    const confirmar = window.confirm(
+      `Deseja excluir a venda de "${venda.produto_nome}" (${venda.cliente_nome}) e devolver o item ao estoque?`,
+    );
+    if (!confirmar) return;
+
+    setExcluindoVendaId(venda.id);
+    try {
+      const { error } = await supabase.rpc("excluir_venda_e_devolver_estoque", {
+        p_venda_id: venda.id,
+      });
+
+      if (error) throw error;
+
+      await Promise.all([carregarVendas(), carregarProdutos()]);
+    } catch (error) {
+      alert(error.message || "Erro ao excluir venda e devolver estoque.");
+    } finally {
+      setExcluindoVendaId(null);
     }
   }
 
@@ -892,15 +915,27 @@ export default function App() {
                               </span>
                             </td>
                             <td>
-                              <button
-                                type="button"
-                                className="btnAtualizar"
-                                onClick={() => alternarStatusVenda(v)}
-                              >
-                                {v.status === "Pendente"
-                                  ? "Marcar Entregue"
-                                  : "Reabrir"}
-                              </button>
+                              <div className="actionBtnsGroup">
+                                <button
+                                  type="button"
+                                  className="btnAtualizar"
+                                  onClick={() => alternarStatusVenda(v)}
+                                >
+                                  {v.status === "Pendente"
+                                    ? "Marcar Entregue"
+                                    : "Reabrir"}
+                                </button>
+                                <button
+                                  type="button"
+                                  className="btnExcluir"
+                                  disabled={excluindoVendaId === v.id}
+                                  onClick={() => excluirVenda(v)}
+                                >
+                                  {excluindoVendaId === v.id
+                                    ? "Excluindo..."
+                                    : "Excluir"}
+                                </button>
+                              </div>
                             </td>
                           </tr>
                         ))
