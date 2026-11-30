@@ -18,6 +18,131 @@ const IMAGEM_PADRAO =
   "https://images.unsplash.com/photo-1526047932273-341f2a7631f9?auto=format&fit=crop&w=600&q=80";
 const MAX_FALECIDOS = 4;
 
+// Tabelas oficiais Code 128 (Set B: ASCII 32..126 + Start B + Stop)
+const CODE128_PATTERNS = [
+  "212222", "222122", "222221", "121223", "121322", "131222", "122213", "122312",
+  "132212", "221213", "221312", "231212", "112232", "122132", "122231", "113222",
+  "123122", "123221", "223211", "221132", "221231", "213212", "223112", "312131",
+  "311222", "321122", "321221", "312212", "322112", "322211", "212123", "212321",
+  "232121", "111323", "131123", "131321", "112313", "132113", "132311", "211313",
+  "231113", "231311", "112133", "112331", "132131", "113123", "113321", "133121",
+  "313121", "211331", "231131", "213113", "213311", "213131", "311123", "311321",
+  "331121", "312113", "312311", "332111", "314111", "221411", "431111", "111224",
+  "111422", "121124", "121421", "141122", "141221", "112214", "112412", "122114",
+  "122411", "142112", "142211", "241211", "221114", "413111", "241112", "134111",
+  "111242", "121142", "121241", "114212", "124112", "124211", "411212", "421112",
+  "421211", "212141", "214121", "412121", "111143", "111341", "131141", "114113",
+  "114311", "411113", "411311", "113141", "114131", "311141", "411131", "211412",
+  "211214", "211232", "2331112",
+];
+
+const CODE128_START_B = 104;
+const CODE128_STOP = 106;
+
+function gerarBarrasCode128(valorBruto) {
+  const textoLimpo = String(valorBruto || "")
+    .replace(/[^\x20-\x7E]/g, "")
+    .trim();
+
+  if (!textoLimpo) return null;
+
+  const codigos = [];
+  let somaChecksum = CODE128_START_B;
+
+  for (let i = 0; i < textoLimpo.length; i++) {
+    const ascii = textoLimpo.charCodeAt(i);
+    const code128Value = ascii - 32;
+    if (code128Value < 0 || code128Value > 94) continue;
+    codigos.push(code128Value);
+    somaChecksum += (i + 1) * code128Value;
+  }
+
+  if (codigos.length === 0) return null;
+
+  const digitoVerificador = somaChecksum % 103;
+  const sequenciaIndices = [
+    CODE128_START_B,
+    ...codigos,
+    digitoVerificador,
+    CODE128_STOP,
+  ];
+
+  const barras = [];
+  let x = 10; // margem esquerda (quiet zone)
+  let ehBarraPreta = true;
+
+  for (const idx of sequenciaIndices) {
+    const padrao = CODE128_PATTERNS[idx];
+    if (!padrao) continue;
+    ehBarraPreta = true;
+    for (let j = 0; j < padrao.length; j++) {
+      const largura = Number(padrao[j]) * 2;
+      if (ehBarraPreta) {
+        barras.push({ x, width: largura });
+      }
+      x += largura;
+      ehBarraPreta = !ehBarraPreta;
+    }
+  }
+
+  return {
+    texto: textoLimpo,
+    barras,
+    larguraTotal: x + 10,
+  };
+}
+
+function CodigoBarrasSVG({ codigo }) {
+  const dados = gerarBarrasCode128(codigo);
+  if (!dados) {
+    return (
+      <div style={{ color: "#b91c1c", fontSize: "0.85rem", padding: "8px 0" }}>
+        Código inválido para código de barras
+      </div>
+    );
+  }
+
+  return (
+    <div
+      style={{
+        background: "#ffffff",
+        color: "#000000",
+        padding: "8px 10px 6px",
+        borderRadius: "6px",
+        display: "inline-flex",
+        flexDirection: "column",
+        alignItems: "center",
+        maxWidth: "100%",
+      }}
+    >
+      <svg
+        viewBox={`0 0 ${dados.larguraTotal} 64`}
+        width="100%"
+        height="64"
+        style={{ maxWidth: "280px", display: "block" }}
+        aria-label={`Código de barras ${dados.texto}`}
+      >
+        <rect x="0" y="0" width={dados.larguraTotal} height="64" fill="#ffffff" />
+        {dados.barras.map((b, i) => (
+          <rect key={i} x={b.x} y="4" width={b.width} height="56" fill="#000000" />
+        ))}
+      </svg>
+      <span
+        style={{
+          fontFamily: "monospace",
+          fontSize: "0.9rem",
+          fontWeight: 700,
+          letterSpacing: "0.14em",
+          marginTop: "2px",
+          color: "#000000",
+        }}
+      >
+        {dados.texto}
+      </span>
+    </div>
+  );
+}
+
 function criarFalecidoVazio() {
   return {
     nome: "",
@@ -630,6 +755,13 @@ export default function App() {
   // AMBIENTE ADMINISTRATIVO (/login)
   // =========================================================
   if (rotaAdminAtiva && usuario) {
+    const codigoEtiqueta = etiquetaProduto
+      ? (etiquetaProduto.codigo_barras || "").trim() ||
+        String(etiquetaProduto.id || "")
+          .replace(/[^a-zA-Z0-9]/g, "")
+          .slice(0, 12)
+      : "";
+
     return (
       <div className="smartUpShell">
         <header className="smartUpTopbar no-print">
@@ -1300,12 +1432,15 @@ export default function App() {
               <div className="etiquetaPreview">
                 <strong>BOM ANJO ASSISTÊNCIA FUNERÁRIA</strong>
                 <p>{etiquetaProduto.nome}</p>
-                <span>
-                  Cód:{" "}
-                  {etiquetaProduto.codigo_barras ||
-                    etiquetaProduto.id.slice(0, 8)}
-                </span>
-                <strong>R$ {formatarMoeda(etiquetaProduto.preco)}</strong>
+                <CodigoBarrasSVG codigo={codigoEtiqueta} />
+                {!etiquetaProduto.codigo_barras && (
+                  <small style={{ display: "block", opacity: 0.75, marginTop: "4px" }}>
+                    Sem código de barras cadastrado — usando referência do item
+                  </small>
+                )}
+                <strong style={{ display: "block", marginTop: "8px" }}>
+                  R$ {formatarMoeda(etiquetaProduto.preco)}
+                </strong>
               </div>
               <div className="smartUpModalFooter no-print">
                 <button
