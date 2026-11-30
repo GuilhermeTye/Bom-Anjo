@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import "./App.css";
 
 import logoBomAnjo from "./assets/logo-bom-anjo.png";
@@ -191,6 +191,14 @@ function montarResumoFalecidos(lista) {
     .join(" ; ");
 }
 
+function obterCodigoReferenciaProduto(prod) {
+  const cod = (prod?.codigo_barras || "").trim();
+  if (cod) return cod;
+  return String(prod?.id || "")
+    .replace(/[^a-zA-Z0-9]/g, "")
+    .slice(0, 12);
+}
+
 async function fazerUploadImagem(arquivo) {
   const extensao = arquivo.name.split(".").pop()?.toLowerCase() || "jpg";
   const nomeUnico = `${Date.now()}-${Math.random()
@@ -237,6 +245,13 @@ export default function App() {
 
   const [modalNovaVendaAberto, setModalNovaVendaAberto] = useState(false);
   const [salvandoVendaManual, setSalvandoVendaManual] = useState(false);
+  const [buscaProdutoVendaManual, setBuscaProdutoVendaManual] = useState("");
+  const [listaProdutosVendaAberta, setListaProdutosVendaAberta] =
+    useState(false);
+  const [avisoLeitorVendaManual, setAvisoLeitorVendaManual] = useState("");
+  const inputBuscaVendaRef = useRef(null);
+  const inputBuscaProdutosRef = useRef(null);
+
   const [novaVenda, setNovaVenda] = useState({
     produtoId: "",
     valor: "",
@@ -363,6 +378,14 @@ export default function App() {
     }
   }, [usuario, rotaAdminAtiva, carregarVendas]);
 
+  useEffect(() => {
+    if (modalNovaVendaAberto) {
+      setTimeout(() => {
+        inputBuscaVendaRef.current?.focus();
+      }, 60);
+    }
+  }, [modalNovaVendaAberto]);
+
   function abrirCheckoutProduto(item) {
     setPedidoConcluido(null);
     setFalecidos([criarFalecidoVazio()]);
@@ -387,29 +410,120 @@ export default function App() {
     );
   }
 
-  function abrirModalNovaVenda() {
-    const primeiroDisponivel = produtos.find((p) => Number(p.estoque || 0) > 0);
-    setNovaVenda({
-      produtoId: primeiroDisponivel ? String(primeiroDisponivel.id) : "",
-      valor: primeiroDisponivel ? String(primeiroDisponivel.preco ?? "") : "",
-      clienteNome: "",
-      clienteTelefone: "",
-      clienteCpf: "",
-      clienteEndereco: "",
-      homenagem: "",
-      status: "Pendente",
-      falecidos: [criarFalecidoVazio()],
-    });
+  function buscarProdutoPorCodigoExato(codigoDigitado) {
+    const termo = String(codigoDigitado || "").trim().toLowerCase();
+    if (!termo) return null;
+    return (
+      produtos.find((p) => {
+        const codBarras = (p.codigo_barras || "").trim().toLowerCase();
+        const refEtiqueta = obterCodigoReferenciaProduto(p).toLowerCase();
+        return codBarras === termo || refEtiqueta === termo;
+      }) || null
+    );
+  }
+
+  function abrirModalNovaVenda(produtoInicial = null) {
+    setAvisoLeitorVendaManual("");
+    if (produtoInicial) {
+      setBuscaProdutoVendaManual(produtoInicial.nome);
+      setListaProdutosVendaAberta(false);
+      setNovaVenda({
+        produtoId: String(produtoInicial.id),
+        valor: String(produtoInicial.preco ?? ""),
+        clienteNome: "",
+        clienteTelefone: "",
+        clienteCpf: "",
+        clienteEndereco: "",
+        homenagem: "",
+        status: "Pendente",
+        falecidos: [criarFalecidoVazio()],
+      });
+    } else {
+      setBuscaProdutoVendaManual("");
+      setListaProdutosVendaAberta(false);
+      setNovaVenda({
+        produtoId: "",
+        valor: "",
+        clienteNome: "",
+        clienteTelefone: "",
+        clienteCpf: "",
+        clienteEndereco: "",
+        homenagem: "",
+        status: "Pendente",
+        falecidos: [criarFalecidoVazio()],
+      });
+    }
     setModalNovaVendaAberto(true);
   }
 
-  function aoSelecionarProdutoVendaManual(idSelecionado) {
-    const prod = produtos.find((p) => String(p.id) === String(idSelecionado));
+  function selecionarProdutoNaVendaManual(prod) {
+    if (!prod) return;
+    if (Number(prod.estoque || 0) <= 0) {
+      setAvisoLeitorVendaManual(
+        `O produto "${prod.nome}" está sem estoque disponível.`,
+      );
+      return;
+    }
+    setAvisoLeitorVendaManual("");
+    setBuscaProdutoVendaManual(prod.nome);
+    setListaProdutosVendaAberta(false);
     setNovaVenda((atual) => ({
       ...atual,
-      produtoId: idSelecionado,
-      valor: prod ? String(prod.preco ?? "") : atual.valor,
+      produtoId: String(prod.id),
+      valor: String(prod.preco ?? ""),
     }));
+  }
+
+  function handleDigitarOuBiparProdutoVenda(valorDigitado) {
+    setBuscaProdutoVendaManual(valorDigitado);
+    setListaProdutosVendaAberta(true);
+    setAvisoLeitorVendaManual("");
+
+    const texto = valorDigitado.trim();
+    if (!texto) {
+      setNovaVenda((atual) => ({ ...atual, produtoId: "", valor: "" }));
+      return;
+    }
+
+    // Se o leitor de código de barras preencher um código exato, já seleciona automaticamente
+    const encontradoExato = buscarProdutoPorCodigoExato(texto);
+    if (encontradoExato) {
+      selecionarProdutoNaVendaManual(encontradoExato);
+      return;
+    }
+
+    setNovaVenda((atual) => ({ ...atual, produtoId: "" }));
+  }
+
+  function handleKeyDownBuscaVendaManual(e) {
+    if (e.key !== "Enter") return;
+    e.preventDefault();
+
+    const texto = buscaProdutoVendaManual.trim();
+    if (!texto) return;
+
+    const exato = buscarProdutoPorCodigoExato(texto);
+    if (exato) {
+      selecionarProdutoNaVendaManual(exato);
+      return;
+    }
+
+    const correspondencias = produtos.filter((p) => {
+      const t = texto.toLowerCase();
+      return (
+        p.nome.toLowerCase().includes(t) ||
+        (p.codigo_barras || "").toLowerCase().includes(t) ||
+        obterCodigoReferenciaProduto(p).toLowerCase().includes(t)
+      );
+    });
+
+    if (correspondencias.length === 1) {
+      selecionarProdutoNaVendaManual(correspondencias[0]);
+    } else if (correspondencias.length === 0) {
+      setAvisoLeitorVendaManual(
+        `Nenhum produto encontrado para "${texto}".`,
+      );
+    }
   }
 
   function adicionarFalecidoManual() {
@@ -446,7 +560,8 @@ export default function App() {
       (p) => String(p.id) === String(novaVenda.produtoId),
     );
     if (!prod) {
-      alert("Selecione um produto.");
+      alert("Digite o nome ou escaneie o código de barras de um produto válido.");
+      inputBuscaVendaRef.current?.focus();
       return;
     }
     if (Number(prod.estoque || 0) <= 0) {
@@ -490,7 +605,10 @@ export default function App() {
 
       if (vendaId) {
         const atualizacaoExtra = {};
-        if (!Number.isNaN(valorInformado) && valorInformado !== Number(prod.preco)) {
+        if (
+          !Number.isNaN(valorInformado) &&
+          valorInformado !== Number(prod.preco)
+        ) {
           atualizacaoExtra.valor = valorInformado;
         }
         if (novaVenda.status === "Entregue") {
@@ -789,11 +907,29 @@ export default function App() {
     const bateBusca =
       !termo ||
       p.nome.toLowerCase().includes(termo) ||
-      (p.codigo_barras || "").toLowerCase().includes(termo);
+      (p.descricao || "").toLowerCase().includes(termo) ||
+      (p.codigo_barras || "").toLowerCase().includes(termo) ||
+      obterCodigoReferenciaProduto(p).toLowerCase().includes(termo);
     const bateCategoria =
       filtroCategoriaAdmin === "todos" || p.categoria === filtroCategoriaAdmin;
     return bateBusca && bateCategoria;
   });
+
+  const produtoEscaneadoExato = buscarProdutoPorCodigoExato(buscaAdmin);
+
+  const produtosSugeridosVendaManual = produtos.filter((p) => {
+    const termo = buscaProdutoVendaManual.trim().toLowerCase();
+    if (!termo) return true;
+    return (
+      p.nome.toLowerCase().includes(termo) ||
+      (p.codigo_barras || "").toLowerCase().includes(termo) ||
+      obterCodigoReferenciaProduto(p).toLowerCase().includes(termo)
+    );
+  });
+
+  const produtoSelecionadoVendaManual = produtos.find(
+    (p) => String(p.id) === String(novaVenda.produtoId),
+  );
 
   const coroas = produtos.filter((p) => p.categoria === "coroa");
   const placas = produtos.filter((p) => p.categoria === "placa");
@@ -897,10 +1033,7 @@ export default function App() {
   // =========================================================
   if (rotaAdminAtiva && usuario) {
     const codigoEtiqueta = etiquetaProduto
-      ? (etiquetaProduto.codigo_barras || "").trim() ||
-        String(etiquetaProduto.id || "")
-          .replace(/[^a-zA-Z0-9]/g, "")
-          .slice(0, 12)
+      ? obterCodigoReferenciaProduto(etiquetaProduto)
       : "";
 
     return (
@@ -984,7 +1117,10 @@ export default function App() {
               <div className="smartUpPageHead no-print">
                 <div>
                   <h1>Produtos</h1>
-                  <p>Gerencie suas coroas, placas e códigos de barras</p>
+                  <p>
+                    Digite o nome ou escaneie o código de barras para localizar
+                    rapidamente
+                  </p>
                 </div>
                 <button
                   type="button"
@@ -997,11 +1133,29 @@ export default function App() {
 
               <div className="smartUpFilterCard no-print">
                 <input
+                  ref={inputBuscaProdutosRef}
                   type="text"
-                  placeholder="Pesquisar por nome ou código de barras..."
+                  placeholder="Digite o nome ou escaneie o código de barras..."
                   value={buscaAdmin}
                   onChange={(e) => setBuscaAdmin(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                    }
+                  }}
                 />
+                {buscaAdmin && (
+                  <button
+                    type="button"
+                    className="smartUpCancelBtn"
+                    onClick={() => {
+                      setBuscaAdmin("");
+                      inputBuscaProdutosRef.current?.focus();
+                    }}
+                  >
+                    Limpar
+                  </button>
+                )}
                 <select
                   value={filtroCategoriaAdmin}
                   onChange={(e) => setFiltroCategoriaAdmin(e.target.value)}
@@ -1011,6 +1165,48 @@ export default function App() {
                   <option value="placa">Placas de Homenagem</option>
                 </select>
               </div>
+
+              {produtoEscaneadoExato && (
+                <div
+                  className="smartUpFilterCard no-print"
+                  style={{
+                    justifyContent: "space-between",
+                    alignItems: "center",
+                    borderColor: "#0f766e",
+                  }}
+                >
+                  <div>
+                    <strong>
+                      Código bipado: {produtoEscaneadoExato.nome}
+                    </strong>{" "}
+                    — R$ {formatarMoeda(produtoEscaneadoExato.preco)} (
+                    {produtoEscaneadoExato.estoque} em estoque)
+                  </div>
+                  <div className="actionBtnsGroup">
+                    {Number(produtoEscaneadoExato.estoque || 0) > 0 && (
+                      <button
+                        type="button"
+                        className="smartUpPrimaryBtn"
+                        onClick={() => {
+                          setAbaAdmin("vendas");
+                          abrirModalNovaVenda(produtoEscaneadoExato);
+                        }}
+                      >
+                        Vender este item
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      className="btnAtualizar"
+                      onClick={() =>
+                        abrirModalEditarProduto(produtoEscaneadoExato)
+                      }
+                    >
+                      Atualizar
+                    </button>
+                  </div>
+                </div>
+              )}
 
               <div className="smartUpKpiGrid no-print">
                 <div className="smartUpKpiCard">
@@ -1146,7 +1342,7 @@ export default function App() {
                 <button
                   type="button"
                   className="smartUpPrimaryBtn"
-                  onClick={abrirModalNovaVenda}
+                  onClick={() => abrirModalNovaVenda()}
                 >
                   Nova venda
                 </button>
@@ -1254,27 +1450,152 @@ export default function App() {
               </div>
               <form onSubmit={handleCriarVendaManual} className="smartUpForm">
                 <div className="smartUpFormGrid">
-                  <label>
-                    Produto (Coroa ou Placa) *
-                    <select
-                      required
-                      value={novaVenda.produtoId}
-                      onChange={(e) =>
-                        aoSelecionarProdutoVendaManual(e.target.value)
-                      }
-                    >
-                      <option value="">Selecione um item...</option>
-                      {produtos.map((p) => (
-                        <option
-                          key={p.id}
-                          value={p.id}
-                          disabled={Number(p.estoque || 0) <= 0}
+                  <div style={{ position: "relative" }}>
+                    <label>
+                      Produto (digite o nome ou escaneie o código) *
+                      <input
+                        ref={inputBuscaVendaRef}
+                        type="text"
+                        required
+                        placeholder="Digite o produto ou bipe o código..."
+                        value={buscaProdutoVendaManual}
+                        onFocus={() => setListaProdutosVendaAberta(true)}
+                        onChange={(e) =>
+                          handleDigitarOuBiparProdutoVenda(e.target.value)
+                        }
+                        onKeyDown={handleKeyDownBuscaVendaManual}
+                      />
+                    </label>
+
+                    {produtoSelecionadoVendaManual && (
+                      <small
+                        style={{
+                          display: "block",
+                          marginTop: "4px",
+                          color: "#0f766e",
+                          fontWeight: 600,
+                        }}
+                      >
+                        Selecionado: {produtoSelecionadoVendaManual.nome} (
+                        {produtoSelecionadoVendaManual.estoque} disponíveis)
+                      </small>
+                    )}
+
+                    {avisoLeitorVendaManual && (
+                      <small
+                        style={{
+                          display: "block",
+                          marginTop: "4px",
+                          color: "#b91c1c",
+                          fontWeight: 600,
+                        }}
+                      >
+                        {avisoLeitorVendaManual}
+                      </small>
+                    )}
+
+                    {listaProdutosVendaAberta && (
+                      <div
+                        style={{
+                          position: "absolute",
+                          top: "100%",
+                          left: 0,
+                          right: 0,
+                          zIndex: 40,
+                          maxHeight: "210px",
+                          overflowY: "auto",
+                          background: "#ffffff",
+                          border: "1px solid #cbd5e1",
+                          borderRadius: "10px",
+                          boxShadow: "0 12px 28px rgba(15, 23, 42, 0.16)",
+                          marginTop: "4px",
+                        }}
+                      >
+                        {produtosSugeridosVendaManual.length === 0 ? (
+                          <div
+                            style={{
+                              padding: "10px 12px",
+                              fontSize: "0.85rem",
+                              color: "#64748b",
+                            }}
+                          >
+                            Nenhum produto encontrado.
+                          </div>
+                        ) : (
+                          produtosSugeridosVendaManual.map((p) => {
+                            const semEstoque = Number(p.estoque || 0) <= 0;
+                            const selecionado =
+                              String(p.id) === String(novaVenda.produtoId);
+                            return (
+                              <button
+                                key={p.id}
+                                type="button"
+                                disabled={semEstoque}
+                                onClick={() =>
+                                  selecionarProdutoNaVendaManual(p)
+                                }
+                                style={{
+                                  width: "100%",
+                                  textAlign: "left",
+                                  padding: "9px 12px",
+                                  border: "none",
+                                  borderBottom: "1px solid #f1f5f9",
+                                  background: selecionado
+                                    ? "#f0fdfa"
+                                    : "#ffffff",
+                                  color: semEstoque ? "#94a3b8" : "#0f172a",
+                                  cursor: semEstoque
+                                    ? "not-allowed"
+                                    : "pointer",
+                                  display: "flex",
+                                  justifyContent: "space-between",
+                                  alignItems: "center",
+                                  gap: "8px",
+                                }}
+                              >
+                                <div>
+                                  <strong style={{ display: "block" }}>
+                                    {p.nome}
+                                  </strong>
+                                  <small style={{ color: "#64748b" }}>
+                                    Cód:{" "}
+                                    {p.codigo_barras ||
+                                      obterCodigoReferenciaProduto(p)}{" "}
+                                    • Estoque: {p.estoque}
+                                  </small>
+                                </div>
+                                <span style={{ fontWeight: 700 }}>
+                                  R$ {formatarMoeda(p.preco)}
+                                </span>
+                              </button>
+                            );
+                          })
+                        )}
+                        <div
+                          style={{
+                            padding: "6px 10px",
+                            background: "#f8fafc",
+                            textAlign: "right",
+                          }}
                         >
-                          {p.nome} ({Number(p.estoque || 0)} em estoque)
-                        </option>
-                      ))}
-                    </select>
-                  </label>
+                          <button
+                            type="button"
+                            onClick={() => setListaProdutosVendaAberta(false)}
+                            style={{
+                              border: "none",
+                              background: "transparent",
+                              color: "#475569",
+                              fontSize: "0.8rem",
+                              cursor: "pointer",
+                            }}
+                          >
+                            Fechar lista
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
                   <label>
                     Valor da Venda (R$) *
                     <input
