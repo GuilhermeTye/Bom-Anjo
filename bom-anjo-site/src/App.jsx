@@ -68,7 +68,7 @@ function gerarBarrasCode128(valorBruto) {
   ];
 
   const barras = [];
-  let x = 10; // margem esquerda (quiet zone)
+  let x = 10;
   let ehBarraPreta = true;
 
   for (const idx of sequenciaIndices) {
@@ -235,6 +235,20 @@ export default function App() {
   const [excluindoVendaId, setExcluindoVendaId] = useState(null);
   const [imagemAmpliada, setImagemAmpliada] = useState(null);
 
+  const [modalNovaVendaAberto, setModalNovaVendaAberto] = useState(false);
+  const [salvandoVendaManual, setSalvandoVendaManual] = useState(false);
+  const [novaVenda, setNovaVenda] = useState({
+    produtoId: "",
+    valor: "",
+    clienteNome: "",
+    clienteTelefone: "",
+    clienteCpf: "",
+    clienteEndereco: "",
+    homenagem: "",
+    status: "Pendente",
+    falecidos: [criarFalecidoVazio()],
+  });
+
   const [arquivoNovoProduto, setArquivoNovoProduto] = useState(null);
   const [previewNovoProduto, setPreviewNovoProduto] = useState("");
   const [arquivoEdicao, setArquivoEdicao] = useState(null);
@@ -373,9 +387,136 @@ export default function App() {
     );
   }
 
+  function abrirModalNovaVenda() {
+    const primeiroDisponivel = produtos.find((p) => Number(p.estoque || 0) > 0);
+    setNovaVenda({
+      produtoId: primeiroDisponivel ? String(primeiroDisponivel.id) : "",
+      valor: primeiroDisponivel ? String(primeiroDisponivel.preco ?? "") : "",
+      clienteNome: "",
+      clienteTelefone: "",
+      clienteCpf: "",
+      clienteEndereco: "",
+      homenagem: "",
+      status: "Pendente",
+      falecidos: [criarFalecidoVazio()],
+    });
+    setModalNovaVendaAberto(true);
+  }
+
+  function aoSelecionarProdutoVendaManual(idSelecionado) {
+    const prod = produtos.find((p) => String(p.id) === String(idSelecionado));
+    setNovaVenda((atual) => ({
+      ...atual,
+      produtoId: idSelecionado,
+      valor: prod ? String(prod.preco ?? "") : atual.valor,
+    }));
+  }
+
+  function adicionarFalecidoManual() {
+    setNovaVenda((atual) =>
+      atual.falecidos.length >= MAX_FALECIDOS
+        ? atual
+        : { ...atual, falecidos: [...atual.falecidos, criarFalecidoVazio()] },
+    );
+  }
+
+  function removerFalecidoManual(index) {
+    setNovaVenda((atual) =>
+      atual.falecidos.length <= 1
+        ? atual
+        : {
+            ...atual,
+            falecidos: atual.falecidos.filter((_, i) => i !== index),
+          },
+    );
+  }
+
+  function atualizarFalecidoManual(index, campo, valor) {
+    setNovaVenda((atual) => ({
+      ...atual,
+      falecidos: atual.falecidos.map((item, i) =>
+        i === index ? { ...item, [campo]: valor } : item,
+      ),
+    }));
+  }
+
+  async function handleCriarVendaManual(e) {
+    e.preventDefault();
+    const prod = produtos.find(
+      (p) => String(p.id) === String(novaVenda.produtoId),
+    );
+    if (!prod) {
+      alert("Selecione um produto.");
+      return;
+    }
+    if (Number(prod.estoque || 0) <= 0) {
+      alert("Este produto está sem estoque.");
+      return;
+    }
+
+    const falecidosLimpos = novaVenda.falecidos
+      .slice(0, MAX_FALECIDOS)
+      .map((f) => ({
+        nome: f.nome.trim(),
+        dataNascimento: f.dataNascimento,
+        dataFalecimento: f.dataFalecimento,
+      }));
+
+    const resumoFalecidos = montarResumoFalecidos(falecidosLimpos);
+    const homenagemComFalecidos = resumoFalecidos
+      ? `${novaVenda.homenagem.trim()} [Falecidos: ${resumoFalecidos}]`.trim()
+      : novaVenda.homenagem.trim();
+
+    setSalvandoVendaManual(true);
+    try {
+      const { data, error } = await supabase.rpc(
+        "registrar_venda_e_baixar_estoque",
+        {
+          p_produto_id: prod.id,
+          p_cliente_nome: novaVenda.clienteNome.trim(),
+          p_cliente_telefone: novaVenda.clienteTelefone.trim(),
+          p_cliente_cpf: novaVenda.clienteCpf.trim(),
+          p_cliente_endereco: novaVenda.clienteEndereco.trim(),
+          p_mensagem_homenagem: homenagemComFalecidos,
+        },
+      );
+
+      if (error) throw error;
+
+      const valorInformado = parseFloat(
+        String(novaVenda.valor || "").replace(",", "."),
+      );
+      const vendaId = data?.id || data?.venda_id;
+
+      if (vendaId) {
+        const atualizacaoExtra = {};
+        if (!Number.isNaN(valorInformado) && valorInformado !== Number(prod.preco)) {
+          atualizacaoExtra.valor = valorInformado;
+        }
+        if (novaVenda.status === "Entregue") {
+          atualizacaoExtra.status = "Entregue";
+        }
+        if (Object.keys(atualizacaoExtra).length > 0) {
+          await supabase
+            .from("vendas")
+            .update(atualizacaoExtra)
+            .eq("id", vendaId);
+        }
+      }
+
+      setModalNovaVendaAberto(false);
+      await Promise.all([carregarVendas(), carregarProdutos()]);
+    } catch (error) {
+      alert(error.message || "Erro ao registrar venda manual.");
+    } finally {
+      setSalvandoVendaManual(false);
+    }
+  }
+
   function fecharRotaAdmin() {
     setRotaAdminAtiva(false);
     setModalNovoProdutoAberto(false);
+    setModalNovaVendaAberto(false);
     setProdutoEditando(null);
     setEtiquetaProduto(null);
     window.history.pushState({}, "", "/");
@@ -998,10 +1139,17 @@ export default function App() {
                 <div>
                   <h1>Vendas</h1>
                   <p>
-                    Vendas geradas automaticamente quando o cliente seleciona uma
-                    coroa ou placa
+                    Vendas registradas pelo site ou lançadas manualmente no
+                    sistema
                   </p>
                 </div>
+                <button
+                  type="button"
+                  className="smartUpPrimaryBtn"
+                  onClick={abrirModalNovaVenda}
+                >
+                  Nova venda
+                </button>
               </div>
 
               <div className="smartUpTableCard">
@@ -1089,6 +1237,253 @@ export default function App() {
             </>
           )}
         </main>
+
+        {/* MODAL NOVA VENDA MANUAL */}
+        {modalNovaVendaAberto && (
+          <div className="smartUpModalOverlay no-print">
+            <div className="smartUpModalBox">
+              <div className="smartUpModalHead">
+                <h2>Nova venda</h2>
+                <button
+                  type="button"
+                  className="smartUpCloseBtn"
+                  onClick={() => setModalNovaVendaAberto(false)}
+                >
+                  ✕
+                </button>
+              </div>
+              <form onSubmit={handleCriarVendaManual} className="smartUpForm">
+                <div className="smartUpFormGrid">
+                  <label>
+                    Produto (Coroa ou Placa) *
+                    <select
+                      required
+                      value={novaVenda.produtoId}
+                      onChange={(e) =>
+                        aoSelecionarProdutoVendaManual(e.target.value)
+                      }
+                    >
+                      <option value="">Selecione um item...</option>
+                      {produtos.map((p) => (
+                        <option
+                          key={p.id}
+                          value={p.id}
+                          disabled={Number(p.estoque || 0) <= 0}
+                        >
+                          {p.nome} ({Number(p.estoque || 0)} em estoque)
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label>
+                    Valor da Venda (R$) *
+                    <input
+                      type="number"
+                      step="0.01"
+                      required
+                      placeholder="0.00"
+                      value={novaVenda.valor}
+                      onChange={(e) =>
+                        setNovaVenda({ ...novaVenda, valor: e.target.value })
+                      }
+                    />
+                  </label>
+                </div>
+
+                <div className="smartUpFormGrid">
+                  <label>
+                    Nome do Cliente *
+                    <input
+                      type="text"
+                      required
+                      placeholder="Ex: Maria Oliveira"
+                      value={novaVenda.clienteNome}
+                      onChange={(e) =>
+                        setNovaVenda({
+                          ...novaVenda,
+                          clienteNome: e.target.value,
+                        })
+                      }
+                    />
+                  </label>
+                  <label>
+                    Status inicial
+                    <select
+                      value={novaVenda.status}
+                      onChange={(e) =>
+                        setNovaVenda({ ...novaVenda, status: e.target.value })
+                      }
+                    >
+                      <option value="Pendente">Pendente</option>
+                      <option value="Entregue">Entregue</option>
+                    </select>
+                  </label>
+                </div>
+
+                <div className="smartUpFormGrid">
+                  <label>
+                    Telefone / WhatsApp *
+                    <input
+                      type="tel"
+                      required
+                      placeholder="(41) 99999-9999"
+                      value={novaVenda.clienteTelefone}
+                      onChange={(e) =>
+                        setNovaVenda({
+                          ...novaVenda,
+                          clienteTelefone: e.target.value,
+                        })
+                      }
+                    />
+                  </label>
+                  <label>
+                    CPF *
+                    <input
+                      type="text"
+                      required
+                      placeholder="000.000.000-00"
+                      value={novaVenda.clienteCpf}
+                      onChange={(e) =>
+                        setNovaVenda({
+                          ...novaVenda,
+                          clienteCpf: e.target.value,
+                        })
+                      }
+                    />
+                  </label>
+                </div>
+
+                <div className="falecidosBlock">
+                  <div className="falecidosHeader">
+                    <span>
+                      Dados do(s) Falecido(s) ({novaVenda.falecidos.length}/
+                      {MAX_FALECIDOS})
+                    </span>
+                    {novaVenda.falecidos.length < MAX_FALECIDOS && (
+                      <button
+                        type="button"
+                        className="addFalecidoBtn"
+                        onClick={adicionarFalecidoManual}
+                      >
+                        + Adicionar falecido
+                      </button>
+                    )}
+                  </div>
+
+                  {novaVenda.falecidos.map((falecido, index) => (
+                    <div className="falecidoCard" key={index}>
+                      <div className="falecidoCardTop">
+                        <strong>Falecido {index + 1}</strong>
+                        {novaVenda.falecidos.length > 1 && (
+                          <button
+                            type="button"
+                            className="removeFalecidoBtn"
+                            onClick={() => removerFalecidoManual(index)}
+                          >
+                            Remover
+                          </button>
+                        )}
+                      </div>
+
+                      <label>
+                        Nome do Falecido
+                        <input
+                          type="text"
+                          placeholder="Nome completo do falecido"
+                          value={falecido.nome}
+                          onChange={(e) =>
+                            atualizarFalecidoManual(
+                              index,
+                              "nome",
+                              e.target.value,
+                            )
+                          }
+                        />
+                      </label>
+
+                      <div className="formRow">
+                        <label>
+                          Data de Nascimento
+                          <input
+                            type="date"
+                            value={falecido.dataNascimento}
+                            onChange={(e) =>
+                              atualizarFalecidoManual(
+                                index,
+                                "dataNascimento",
+                                e.target.value,
+                              )
+                            }
+                          />
+                        </label>
+                        <label>
+                          Data de Falecimento
+                          <input
+                            type="date"
+                            value={falecido.dataFalecimento}
+                            onChange={(e) =>
+                              atualizarFalecidoManual(
+                                index,
+                                "dataFalecimento",
+                                e.target.value,
+                              )
+                            }
+                          />
+                        </label>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                <label>
+                  Endereço / Local de Entrega *
+                  <input
+                    type="text"
+                    required
+                    placeholder="Rua, número, bairro, cidade"
+                    value={novaVenda.clienteEndereco}
+                    onChange={(e) =>
+                      setNovaVenda({
+                        ...novaVenda,
+                        clienteEndereco: e.target.value,
+                      })
+                    }
+                  />
+                </label>
+
+                <label>
+                  Texto da Faixa / Gravação da Placa
+                  <textarea
+                    rows="2"
+                    placeholder="Mensagem ou observações da venda..."
+                    value={novaVenda.homenagem}
+                    onChange={(e) =>
+                      setNovaVenda({ ...novaVenda, homenagem: e.target.value })
+                    }
+                  />
+                </label>
+
+                <div className="smartUpModalFooter">
+                  <button
+                    type="button"
+                    className="smartUpCancelBtn"
+                    onClick={() => setModalNovaVendaAberto(false)}
+                    disabled={salvandoVendaManual}
+                  >
+                    Cancelar
+                  </button>
+                  <button
+                    type="submit"
+                    className="smartUpPrimaryBtn"
+                    disabled={salvandoVendaManual}
+                  >
+                    {salvandoVendaManual ? "Salvando..." : "Registrar venda"}
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        )}
 
         {/* MODAL NOVO PRODUTO */}
         {modalNovoProdutoAberto && (
@@ -1434,7 +1829,13 @@ export default function App() {
                 <p>{etiquetaProduto.nome}</p>
                 <CodigoBarrasSVG codigo={codigoEtiqueta} />
                 {!etiquetaProduto.codigo_barras && (
-                  <small style={{ display: "block", opacity: 0.75, marginTop: "4px" }}>
+                  <small
+                    style={{
+                      display: "block",
+                      opacity: 0.75,
+                      marginTop: "4px",
+                    }}
+                  >
                     Sem código de barras cadastrado — usando referência do item
                   </small>
                 )}
