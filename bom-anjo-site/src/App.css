@@ -2116,7 +2116,7 @@ footer {
 
 @media (max-width: 980px) {
   html {
-    scroll-padding-top: 180px;
+    scroll-padding-top: 210px;
   }
 
   body {
@@ -2139,7 +2139,7 @@ footer {
   }
 
   .brand img {
-    width: 130px;
+    width: 230px;
     height: auto;
   }
 
@@ -2159,7 +2159,7 @@ footer {
 
   .hero {
     grid-template-columns: 1fr;
-    padding: 230px 22px 80px;
+    padding: 255px 22px 80px;
     text-align: center;
     gap: 46px;
   }
@@ -2258,7 +2258,7 @@ footer {
 
 @media (max-width: 600px) {
   html {
-    scroll-padding-top: 165px;
+    scroll-padding-top: 195px;
   }
 
   .header {
@@ -2266,7 +2266,7 @@ footer {
   }
 
   .brand img {
-    width: 120px;
+    width: 210px;
     height: auto;
   }
 
@@ -2279,7 +2279,7 @@ footer {
   }
 
   .hero {
-    padding: 210px 18px 70px;
+    padding: 235px 18px 70px;
   }
 
   .tag {
@@ -2343,6 +2343,7 @@ footer {
     align-items: flex-start;
   }
 }
+
 .smartUpTable td .actionBtnsGroup {
   display: inline-flex;
   flex-direction: row;
@@ -2358,6 +2359,7 @@ footer {
   font-size: 0.78rem;
   line-height: 1.2;
 }
+
 .storeImgWrapper {
   cursor: zoom-in;
   position: relative;
